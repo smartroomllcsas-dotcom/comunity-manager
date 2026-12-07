@@ -45,7 +45,9 @@ export async function GET(req: NextRequest) {
       .limit(limit);
 
     if (q) {
-      query = query.or(`title.ilike.%${q}%,body.ilike.%${q}%`);
+      // `,()` tienen significado en los filtros de PostgREST → sanear antes de interpolar en .or()
+      const safe = q.replace(/[,()]/g, ' ').trim();
+      if (safe) query = query.or(`title.ilike.%${safe}%,body.ilike.%${safe}%`);
     }
 
     const { data, error } = await query;

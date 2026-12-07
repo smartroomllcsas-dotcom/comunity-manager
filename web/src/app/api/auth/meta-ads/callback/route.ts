@@ -30,10 +30,12 @@ export async function GET(request: NextRequest) {
     return back(appUrl, { ads_error: "Meta no devolvió el código de conexión." });
   }
 
+  // TTL 1h: mismo criterio que meta-oauth-handler — un state viejo no vale.
   const { data: stateRow } = await supabaseAdmin
     .from("cm_oauth_states")
     .select("client_id")
     .eq("state", state)
+    .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString())
     .maybeSingle();
   if (!stateRow?.client_id) {
     return back(appUrl, { ads_error: "La conexión caducó. Vuelve a intentarlo." });

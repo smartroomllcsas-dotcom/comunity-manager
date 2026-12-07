@@ -81,11 +81,15 @@ export async function POST(request: NextRequest) {
   }
 
   const webhookSecret = (channel.config as { webhookSecret?: string } | null)?.webhookSecret;
-  if (webhookSecret) {
-    const sig = request.headers.get("x-respondio-signature") || request.headers.get("x-signature");
-    if (!verifySignature(webhookSecret, rawBody, sig)) {
-      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
-    }
+  if (!webhookSecret) {
+    // Sin secreto configurado no hay forma de autenticar el payload: rechazar
+    // en vez de aceptar mensajes arbitrarios para el canal.
+    console.error(`[respond-io] channel ${channel.id} has no webhookSecret configured; rejecting webhook`);
+    return NextResponse.json({ error: "Webhook secret not configured for channel" }, { status: 401 });
+  }
+  const sig = request.headers.get("x-respondio-signature") || request.headers.get("x-signature");
+  if (!verifySignature(webhookSecret, rawBody, sig)) {
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   if (event.event_type !== "message.created" && event.event_type !== "message.updated") {

@@ -1,7 +1,8 @@
-// Health check público. Sin auth — para uptime monitors externos.
-// Devuelve DB status + métricas del inbox (queue depth, dead letters).
+// Health check. Público solo el mínimo {ok}; el detalle (queue depth, dead
+// letters, latencias) exige Authorization: Bearer HEALTH_TOKEN — le dibujaba
+// el estado interno de la cola a cualquiera.
 // Cached por worker durante CACHE_TTL_MS y en el edge vía Cache-Control.
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const DEAD_LETTER_ATTEMPTS = 3;
@@ -19,10 +20,22 @@ function jsonWithCacheHeaders(body: Record<string, unknown>, status: number) {
   });
 }
 
-export async function GET() {
+function isHealthAuthorized(request: NextRequest): boolean {
+  const token = process.env.HEALTH_TOKEN;
+  if (!token) return false;
+  return request.headers.get("authorization") === `Bearer ${token}`;
+}
+
+function publicView(body: Record<string, unknown>): Record<string, unknown> {
+  return { ok: body.ok === true, ts: body.ts };
+}
+
+export async function GET(request: NextRequest) {
+  const detailed = isHealthAuthorized(request);
+
   // Fast path: si la última respuesta está fresca, devolvemos memoria (no DB hit).
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) {
-    return jsonWithCacheHeaders(cache.body, cache.status);
+    return jsonWithCacheHeaders(detailed ? cache.body : publicView(cache.body), cache.status);
   }
 
   const startedAt = Date.now();
@@ -91,7 +104,7 @@ export async function GET() {
     };
     // No cacheamos errores para que se recuperen rápido.
     cache = null;
-    return NextResponse.json(body, { status: 503 });
+    return NextResponse.json(detailed ? body : publicView(body), { status: 503 });
   }
 
   const degradedReasons: string[] = [];
@@ -109,5 +122,5 @@ export async function GET() {
     latencyMs: Date.now() - startedAt,
   };
   cache = { at: Date.now(), body, status: 200 };
-  return jsonWithCacheHeaders(body, 200);
+  return jsonWithCacheHeaders(detailed ? body : publicView(body), 200);
 }

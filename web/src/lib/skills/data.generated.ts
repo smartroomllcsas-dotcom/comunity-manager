@@ -1,6 +1,6 @@
 // AUTO-GENERATED — do not edit. Run `npm run skills:index`.
 // Source: <repo>/skills/*/SKILL.md
-// Generated: 2026-08-17T04:03:50.582Z
+// Generated: 2026-12-07T03:56:00.556Z
 
 export interface SkillEntry {
   slug: string;

@@ -238,7 +238,17 @@ async function bridgeSmarttalkSession(
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value, options }) => {
-            response.cookies.set(name, value, options)
+            // C-4: @supabase/ssr por defecto emite Max-Age de 400 días y sin
+            // Secure. No puede ser HttpOnly: createBrowserClient lee esta
+            // cookie por JS (getUser/onAuthStateChange). Sí: Secure en prod,
+            // SameSite=Lax y vida acotada a 30 días.
+            const maxAge = Math.min(options?.maxAge ?? 60 * 60 * 24 * 30, 60 * 60 * 24 * 30)
+            response.cookies.set(name, value, {
+              ...options,
+              sameSite: 'lax',
+              secure: process.env.NODE_ENV === 'production',
+              maxAge,
+            })
           })
         },
       },
@@ -449,9 +459,11 @@ async function handleMysqlAuth(request: NextRequest, body: any) {
   }
 
   if (action === 'getCurrentUser') {
-    const userId = String(body?.userId || '').trim()
+    // A-5: mismo criterio que el modo supabase — la identidad sale de la
+    // cookie de sesión, no del body.
+    const userId = request.cookies.get(SESSION_KEY)?.value?.trim() || ''
     if (!userId) {
-      return NextResponse.json({ user: null, error: null })
+      return NextResponse.json({ user: null, error: null }, { status: 401 })
     }
 
     const user = await mysqlGetUserById(userId)
@@ -684,9 +696,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'getCurrentUser') {
-      const userId = String(body?.userId || '').trim()
+      // A-5: el userId NUNCA viene del body — cualquiera podía pedir el perfil
+      // de cualquier usuario. Se usa la cookie de sesión HttpOnly que setea
+      // este mismo endpoint en login/register.
+      const userId = request.cookies.get(SESSION_KEY)?.value?.trim() || ''
       if (!userId) {
-        return NextResponse.json({ user: null, error: null })
+        return NextResponse.json({ user: null, error: null }, { status: 401 })
       }
 
       const { data, error } = await supabaseRest<CMUser[]>(

@@ -25,6 +25,8 @@ export async function GET(request: NextRequest) {
     .from('cm_oauth_states')
     .select('*')
     .eq('state', state)
+    // TTL 1h: un state de OAuth viejo no vale (mismo criterio que instagram/meta-ads)
+    .gte('created_at', new Date(Date.now() - 60 * 60 * 1000).toISOString())
     .single()
   if (!oauthState) {
     return NextResponse.redirect(`${appUrl}/clients?threads_error=Estado+invalido`)

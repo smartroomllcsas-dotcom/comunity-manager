@@ -9,7 +9,8 @@
  * ruta, su propia lista y su propia tabla (`smarttalk.brand_ad_accounts`).
  */
 import { createAdminClient } from "@/lib/supabase/admin";
-import { resolveToken } from "@/lib/auth/token-crypto";
+import { encryptToken, resolveToken } from "@/lib/auth/token-crypto";
+import { exchangeForLongLivedToken } from "@/lib/whatsapp/token-manager";
 
 /**
  * Permisos de SALIDA de contenido. Publicar y pautar van juntos porque son la
@@ -260,6 +261,69 @@ export async function selectAdAccount(
     .maybeSingle();
   if (error) return { ok: false, error: error.message };
   return { ok: true, connection: shape(data as Row)! };
+}
+
+/**
+ * Renueva los tokens de anuncios que vencen en <7 días vía fb_exchange_token.
+ * Los tokens de esta tabla son de usuario (60 días) y nunca se renovaban: la
+ * conexión moría en silencio y la marca tenía que repetir el diálogo de Meta.
+ * Si el exchange falla se anota en last_error (la tarjeta lo muestra) y se
+ * reintenta en la siguiente corrida mientras el token actual siga vivo.
+ */
+export async function refreshExpiringAdsTokens(): Promise<{
+  adsRefreshed: number;
+  adsFailed: number;
+  adsErrors: string[];
+}> {
+  const admin = createAdminClient("smarttalk");
+  const sevenDaysFromNow = new Date();
+  sevenDaysFromNow.setDate(sevenDaysFromNow.getDate() + 7);
+
+  const { data: rows } = await admin
+    .from("brand_ad_accounts")
+    .select("id, brand_id, access_token_ciphertext, token_expires_at")
+    .not("access_token_ciphertext", "is", null)
+    .not("token_expires_at", "is", null)
+    .lt("token_expires_at", sevenDaysFromNow.toISOString());
+
+  let adsRefreshed = 0;
+  let adsFailed = 0;
+  const adsErrors: string[] = [];
+
+  for (const row of rows ?? []) {
+    try {
+      const currentToken = resolveToken(row.access_token_ciphertext, null);
+      if (!currentToken) throw new Error("token ilegible (ciphertext inválido)");
+
+      const result = await exchangeForLongLivedToken(currentToken);
+      const expiresAt = new Date();
+      expiresAt.setSeconds(expiresAt.getSeconds() + result.expires_in);
+
+      await admin
+        .from("brand_ad_accounts")
+        .update({
+          access_token_ciphertext: encryptToken(result.access_token),
+          token_expires_at: expiresAt.toISOString(),
+          last_error: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", row.id);
+      adsRefreshed++;
+    } catch (error) {
+      adsFailed++;
+      const msg = error instanceof Error ? error.message : "Unknown error";
+      adsErrors.push(`Ads brand ${row.brand_id}: ${msg}`);
+      await admin
+        .from("brand_ad_accounts")
+        .update({
+          last_error: `Renovación de token falló: ${msg}`.slice(0, 500),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", row.id);
+    }
+  }
+
+  return { adsRefreshed, adsFailed, adsErrors };
 }
 
 export async function disconnectAds(brandId: string): Promise<{ ok: boolean; error?: string }> {

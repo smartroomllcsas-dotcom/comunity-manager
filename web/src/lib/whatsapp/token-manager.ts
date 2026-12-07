@@ -20,9 +20,18 @@ export async function exchangeForLongLivedToken(shortLivedToken: string): Promis
     throw new Error("Facebook App credentials not configured");
   }
 
-  const response = await fetch(
-    `${GRAPH_URL}/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${shortLivedToken}`
-  );
+  // POST con body: el secret y el token no deben viajar en la URL (logs de proxies).
+  const response = await fetch(`${GRAPH_URL}/oauth/access_token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: appId,
+      client_secret: appSecret,
+      fb_exchange_token: shortLivedToken,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
 
   if (!response.ok) {
     const error = await response.json();
@@ -102,12 +111,77 @@ export async function getWABAPhoneNumbers(wabaId: string, accessToken: string): 
   return data.data || [];
 }
 
+type RefreshableChannel = {
+  id: string;
+  access_token: string | null;
+  access_token_ciphertext: string | null;
+  organization_id: string;
+  name: string | null;
+  type: string;
+  status: string;
+  meta_business_id: string | null;
+};
+
+type MetaPage = {
+  id: string;
+  access_token?: string;
+  instagram_business_account?: { id: string } | null;
+};
+
 /**
- * Refresh tokens for all channels expiring within 7 days
- * Called by the cron job endpoint
+ * Recuperación para canales Meta (messenger/instagram) cuyo token ya venció y
+ * no puede renovarse con fb_exchange_token: deriva un page token fresco usando
+ * el token de system user (no expira) de un canal whatsapp_business_api activo
+ * de la misma organización. Incidente 2026-12-06: canales caían a `error` sin
+ * salida porque el cron solo miraba canales `active` con token vigente.
+ */
+async function recoverPageTokenViaSystemUser(
+  admin: ReturnType<typeof createAdminClient>,
+  channel: RefreshableChannel
+): Promise<string | null> {
+  if (!channel.meta_business_id) return null;
+  if (channel.type !== "facebook_messenger" && channel.type !== "instagram") return null;
+
+  const { data: siblings } = await admin
+    .from("channels")
+    .select("id, access_token, access_token_ciphertext")
+    .eq("organization_id", channel.organization_id)
+    .eq("type", "whatsapp_business_api")
+    .eq("status", "active")
+    .is("token_expires_at", null);
+
+  for (const sibling of siblings ?? []) {
+    const systemToken = resolveToken(sibling.access_token_ciphertext, sibling.access_token);
+    if (!systemToken) continue;
+
+    const response = await fetch(
+      `${GRAPH_URL}/me/accounts?fields=id,access_token,instagram_business_account%7Bid%7D&limit=100`,
+      {
+        headers: { Authorization: `Bearer ${systemToken}` },
+        signal: AbortSignal.timeout(15_000),
+      }
+    );
+    if (!response.ok) continue;
+
+    const pages: MetaPage[] = (await response.json())?.data ?? [];
+    const match = pages.find((page) =>
+      channel.type === "facebook_messenger"
+        ? page.id === channel.meta_business_id
+        : page.instagram_business_account?.id === channel.meta_business_id
+    );
+    if (match?.access_token) return match.access_token;
+  }
+
+  return null;
+}
+
+/**
+ * Refresh tokens for all channels expiring within 7 days, plus recovery for
+ * channels already in `error` (expired tokens). Called by the cron job endpoint.
  */
 export async function refreshExpiringTokens(): Promise<{
   refreshed: number;
+  recovered: number;
   failed: number;
   errors: string[];
 }> {
@@ -115,56 +189,92 @@ export async function refreshExpiringTokens(): Promise<{
   const sevenDaysFromNow = new Date();
   sevenDaysFromNow.setDate(sevenDaysFromNow.getDate() + 7);
 
-  // Find channels with tokens expiring in the next 7 days.
-  // OR() cubre canales cifrados y legacy plano — cualquiera de los dos indica que hay token.
-  const { data: channels } = await admin
+  const SELECT_COLS =
+    "id, access_token, access_token_ciphertext, organization_id, name, type, status, meta_business_id";
+
+  // Canales activos con token por vencer (<7 días). OR() cubre cifrado y legacy plano.
+  const { data: expiring } = await admin
     .from("channels")
-    .select("id, access_token, access_token_ciphertext, organization_id, name")
+    .select(SELECT_COLS)
     .eq("status", "active")
     .or("access_token.not.is.null,access_token_ciphertext.not.is.null")
     .not("token_expires_at", "is", null)
     .lt("token_expires_at", sevenDaysFromNow.toISOString());
 
-  if (!channels || channels.length === 0) {
-    return { refreshed: 0, failed: 0, errors: [] };
+  // Canales caídos por token: se reintentan en cada corrida (antes quedaban
+  // excluidos para siempre al salir de status=active).
+  const { data: errored } = await admin
+    .from("channels")
+    .select(SELECT_COLS)
+    .eq("status", "error")
+    .in("type", ["facebook_messenger", "instagram", "whatsapp_cloud_api"]);
+
+  const channels: RefreshableChannel[] = [...(expiring ?? []), ...(errored ?? [])];
+
+  if (channels.length === 0) {
+    return { refreshed: 0, recovered: 0, failed: 0, errors: [] };
   }
 
   let refreshed = 0;
+  let recovered = 0;
   let failed = 0;
   const errors: string[] = [];
 
   for (const channel of channels) {
     try {
       const currentToken = resolveToken(channel.access_token_ciphertext, channel.access_token);
-      if (!currentToken) {
-        throw new Error("token no legible");
-      }
-      const result = await exchangeForLongLivedToken(currentToken);
 
-      const expiresAt = new Date();
-      expiresAt.setSeconds(expiresAt.getSeconds() + result.expires_in);
+      let newToken: string | null = null;
+      let expiresAtIso: string | null = null;
+
+      if (currentToken) {
+        try {
+          const result = await exchangeForLongLivedToken(currentToken);
+          newToken = result.access_token;
+          const expiresAt = new Date();
+          expiresAt.setSeconds(expiresAt.getSeconds() + result.expires_in);
+          expiresAtIso = expiresAt.toISOString();
+        } catch {
+          // Token ya vencido/ inválido: fb_exchange_token no sirve; intentar recovery.
+        }
+      }
+
+      if (!newToken) {
+        // Page token derivado de system user: no expira → token_expires_at null
+        // (el cron deja de vigilarlo, que es lo correcto para tokens no expirables).
+        newToken = await recoverPageTokenViaSystemUser(admin, channel);
+        if (newToken) recovered++;
+      }
+
+      if (!newToken) {
+        throw new Error("token no renovable (exchange falló y sin recovery disponible)");
+      }
 
       await admin
         .from("channels")
         .update({
           access_token: null,
-          access_token_ciphertext: encryptToken(result.access_token),
-          token_expires_at: expiresAt.toISOString(),
+          access_token_ciphertext: encryptToken(newToken),
+          token_expires_at: expiresAtIso,
+          status: "active" as const,
         })
         .eq("id", channel.id);
 
-      refreshed++;
+      if (expiresAtIso) refreshed++;
     } catch (error) {
       failed++;
       errors.push(`Channel ${channel.id} (${channel.name}): ${error instanceof Error ? error.message : "Unknown error"}`);
 
-      // If token refresh fails, mark channel with error
-      await admin
-        .from("channels")
-        .update({ status: "error" as const })
-        .eq("id", channel.id);
+      // Marcar error solo si estaba active; los que ya están en error se
+      // reintentan en la próxima corrida sin cambiar de estado.
+      if (channel.status === "active") {
+        await admin
+          .from("channels")
+          .update({ status: "error" as const })
+          .eq("id", channel.id);
+      }
     }
   }
 
-  return { refreshed, failed, errors };
+  return { refreshed, recovered, failed, errors };
 }

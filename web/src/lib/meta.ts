@@ -32,9 +32,25 @@ function parseMetaError(error: any): MetaApiError {
 }
 
 async function metaFetch(url: string, options: RequestInit = {}, maxRetries = 3): Promise<any> {
+  // Nunca mandar access_token en la URL: queda en logs de proxies/telemetría.
+  // Se extrae del query string y se envía como Authorization: Bearer.
+  const parsed = new URL(url)
+  const tokenInUrl = parsed.searchParams.get('access_token')
+  if (tokenInUrl) {
+    parsed.searchParams.delete('access_token')
+    url = parsed.toString()
+    options = {
+      ...options,
+      headers: { ...(options.headers as Record<string, string> | undefined), Authorization: `Bearer ${tokenInUrl}` },
+    }
+  }
+  const hasCallerSignal = Boolean(options.signal)
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const res = await fetch(url, options)
+      // Señal nueva por intento: una señal de timeout ya disparada abortaría
+      // instantáneamente todos los reintentos siguientes.
+      const attemptOptions = hasCallerSignal ? options : { ...options, signal: AbortSignal.timeout(20_000) }
+      const res = await fetch(url, attemptOptions)
 
       if (res.status === 429) {
         if (attempt >= maxRetries) throw new Error('Meta API: límite de solicitudes excedido')
@@ -186,7 +202,12 @@ export async function exchangeCodeForToken(code: string, redirectUri: string) {
     redirect_uri: redirectUri,
     code,
   })
-  return metaFetch(`${META_GRAPH_URL}/oauth/access_token?${params}`)
+  // POST con body: client_secret y code no deben viajar en la URL.
+  return metaFetch(`${META_GRAPH_URL}/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params,
+  })
 }
 
 export async function getLongLivedToken(shortToken: string) {
@@ -196,7 +217,11 @@ export async function getLongLivedToken(shortToken: string) {
     client_secret: process.env.META_APP_SECRET!,
     fb_exchange_token: shortToken,
   })
-  return metaFetch(`${META_GRAPH_URL}/oauth/access_token?${params}`)
+  return metaFetch(`${META_GRAPH_URL}/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params,
+  })
 }
 
 // -----------------------------------------------------------------------------

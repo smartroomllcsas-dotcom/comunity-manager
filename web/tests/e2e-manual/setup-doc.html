@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Community OS · Setup Completo</title>
+<style>
+  @page { size: A4; margin: 15mm 12mm 15mm 12mm; }
+  * { box-sizing: border-box; }
+  body { font: 10pt/1.35 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif; color:#111827; margin:0; padding:0; }
+  h1 { font-size:22pt; margin: 0 0 6pt; letter-spacing:-.5pt; }
+  h2 { font-size:15pt; margin: 20pt 0 6pt; padding-bottom:4pt; border-bottom:1.5pt solid #6366f1; color:#4338ca; }
+  h3 { font-size:12pt; margin: 12pt 0 4pt; color:#111827; }
+  h4 { font-size:11pt; margin: 8pt 0 3pt; color:#374151; }
+  p, li { font-size:10pt; }
+  code { font: 9pt Consolas, 'Courier New', monospace; background:#f3f4f6; padding:0 4px; border-radius:3px; color:#4338ca; }
+  ul { margin: 4pt 0 6pt 16pt; padding: 0; }
+  ul.envs { margin: 3pt 0 3pt 0; list-style: none; padding:0; }
+  ul.envs li { font-size:8.5pt; margin: 1pt 0; }
+  .cover { padding: 40mm 0 0; text-align:center; }
+  .cover .sub { color:#6b7280; font-size:11pt; margin:4pt 0 20pt; }
+  .cover .meta { color:#6b7280; font-size:9pt; margin-top: 40mm; }
+  .cover .url { display:inline-block; padding:6pt 12pt; background:#eef2ff; color:#4338ca; border-radius:6pt; font: 10pt Consolas, monospace; margin: 3pt 0; }
+  .badge { display: inline-block; font-size: 8pt; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-left:6pt; vertical-align: middle; }
+  .badge.live { background:#dcfce7; color:#166534; }
+  .badge.partial { background:#fef3c7; color:#92400e; }
+  .badge.pending { background:#fee2e2; color:#991b1b; }
+  .module { break-inside: avoid; padding: 8pt 10pt; margin: 6pt 0; border-left: 3pt solid #6366f1; background: #fafbff; border-radius: 3pt; }
+  .module.pending { border-left-color: #f59e0b; background:#fffbeb; }
+  .module .path { font: 9pt Consolas, monospace; color:#4338ca; }
+  .muted { color: #9ca3af; }
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6pt 12pt; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 8pt; font-size:9pt; }
+  th, td { text-align:left; padding: 4pt 6pt; border-bottom: 0.5pt solid #e5e7eb; vertical-align: top; }
+  th { background: #f3f4f6; font-weight: 600; color: #374151; }
+  .tick { color:#16a34a; font-weight:700; }
+  .cross { color:#dc2626; font-weight:700; }
+  .callout { padding: 8pt 10pt; margin: 8pt 0; border-radius: 4pt; background:#eef2ff; border-left: 3pt solid #4338ca; font-size:9.5pt; }
+  .callout.warn { background:#fef3c7; border-left-color:#f59e0b; }
+  .callout.success { background:#dcfce7; border-left-color:#16a34a; }
+  ol.flow { padding-left: 22pt; }
+  ol.flow li { margin-bottom: 5pt; }
+  ol.flow li b { color:#4338ca; }
+  .toc { columns: 2; column-gap: 16pt; font-size: 9.5pt; }
+  .toc a { color:#4338ca; text-decoration:none; }
+  .page-break { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Community OS</h1>
+  <div class="sub">Setup completo · Todos los módulos · Content · Finances · Skills · Conectores</div>
+  <div class="url">https://www.comunitymanager.io</div>
+  <div class="meta">
+    22 módulos · 20 conectores · 4 tablas DB<br />
+    Generado 2026-08-17 12:34:27
+  </div>
+</div>
+
+<div class="page-break"></div>
+
+<h2>1. Resumen ejecutivo</h2>
+
+<p>Community OS es la plataforma fusionada de <b>Community Manager</b> + <b>FounderOS-DEMO</b>, desplegada en Vercel bajo <code>comunitymanager.io</code>. Estructura:</p>
+
+<ul>
+  <li><b>22 rutas OS</b> organizadas en 5 grupos de sidebar (Operate/Agents/Intelligence/System/Variants)</li>
+  <li><b>20 conectores</b> con probes en paralelo (5 CM channels + 5 FounderOS stubs + 10 nuevos)</li>
+  <li><b>4 tablas nuevas</b> en Supabase self-hosted: <code>finance_transactions</code>, <code>finance_uploaded_statements</code>, <code>os_tasks</code>, <code>os_content_drafts</code></li>
+  <li><b>2953 skills</b> del filesystem servidas via snapshot JSON en <code>public/skills-md/</code></li>
+</ul>
+
+<div class="callout success">
+  <b>Estado global:</b> 22/22 módulos renderizan correctamente en producción (verificado con Playwright E2E). AI Writer LIVE (ANTHROPIC_API_KEY presente). Meta/Instagram/WhatsApp channels LIVE con canales reales conectados.
+</div>
+
+<div class="callout warn">
+  <b>Para activar features avanzadas</b> necesitas cargar las API keys de los 10 conectores nuevos (Zernio, Attio, Stripe, etc). Los adapters devuelven <code>not_configured</code> gracefully sin las keys — la app sigue funcionando.
+</div>
+
+<h3>Tabla de contenidos</h3>
+<div class="toc">
+  <div>1. Resumen ejecutivo</div>
+  <div>2. Cómo entrar (login)</div>
+  <div>3. Mapa del sidebar (5 grupos)</div>
+  <div>4. Módulos — Operate (8)</div>
+  <div>5. Módulos — Agents (4)</div>
+  <div>6. Módulos — Intelligence (2)</div>
+  <div>7. Módulos — System (6)</div>
+  <div>8. Módulos — Variants (2)</div>
+  <div>9. Workflow: Crear contenido end-to-end</div>
+  <div>10. Workflow: Finanzas (KPIs + upload)</div>
+  <div>11. Workflow: Skills library</div>
+  <div>12. Conectores (20) — inventario</div>
+  <div>13. Env vars: qué falta cargar</div>
+  <div>14. Checklist de setup por prioridad</div>
+  <div>15. Comandos útiles</div>
+</div>
+
+<div class="page-break"></div>
+
+<h2>2. Cómo entrar</h2>
+
+<p><b>URL:</b> <a href="https://www.comunitymanager.io/es/login">https://www.comunitymanager.io/es/login</a></p>
+<p><b>Credenciales:</b> <code>leonelzc2005@gmail.com</code> / <code>123456789</code></p>
+
+<p>Al loguear, el sistema setea 2 cookies:</p>
+<ul>
+  <li><code>cm_user_id</code> — HttpOnly · Secure · SameSite=Lax · 30 días (legacy CM auth)</li>
+  <li><code>sb-smartmedia-api-auth-token</code> — SameSite=Lax · 400 días (Supabase Auth mirror)</li>
+</ul>
+
+<p>Si tienes problemas de login (rate limit 5 intentos/15min), ejecutar:</p>
+<pre><code>ssh server "docker exec -i standby-smartmedia-db psql -U supabase_admin -d postgres -c \
+  \"DELETE FROM smarttalk.rate_limit_hits WHERE key LIKE 'login:%leonelzc2005%';\""</code></pre>
+
+<h2>3. Mapa del sidebar (5 grupos)</h2>
+
+<div class="cols2">
+  <div>
+    <h4>OS · Operate (8)</h4>
+    <ul>
+      <li>Home · Comms · Funnel · Workflows</li>
+      <li>Social · Content · Finances · Goals</li>
+    </ul>
+    <h4>OS · Agents (4)</h4>
+    <ul><li>Agents · Tasks · Skills · Org Chart</li></ul>
+    <h4>OS · Intelligence (2)</h4>
+    <ul><li>G-Brain · Intelligence</li></ul>
+  </div>
+  <div>
+    <h4>OS · System (6)</h4>
+    <ul>
+      <li>Connections · Roadmap · Analytics</li>
+      <li>Reference Model · Observability · System</li>
+    </ul>
+    <h4>OS · Variants (2)</h4>
+    <ul><li>Personas · Variants</li></ul>
+  </div>
+</div>
+
+
+<div class="page-break"></div>
+<h2>4. Módulos — Operate (8)</h2>
+
+<div class="module ">
+  <h3>Home <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os</div>
+  <p><b>Propósito:</b> Dashboard raíz: pulso del OS, salud, actividad reciente, quick actions.</p>
+  <p><b>Cómo funciona:</b> ConnectorBars (SVG status por conector), HealthMeter (score 0-100 ponderado connectors/agents/goals), HomeSocialGraph, ActivityFeed, PulseCards.</p>
+  <p><b>Data:</b> Fetch real: agents, activity (últimas 20), connectors, goals. Todo desde Supabase.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module ">
+  <h3>Comms <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/comms</div>
+  <p><b>Propósito:</b> Bandeja unificada de mensajes de todos los canales.</p>
+  <p><b>Cómo funciona:</b> CommsTabs con 7 lanes (WhatsApp/Messenger/Instagram/Email/Slack/Phone/Todo), unread count real, threading collapsible, priority badge. Polling SWR cada 30s.</p>
+  <p><b>Data:</b> Query `smarttalk.channels` + `conversations` + `messages` filtrado por brand_id. Los canales meta ya están conectados (Smart Sends, Moda Style, etc).</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module pending">
+  <h3>Funnel <span class="badge pending">Pendiente — falta 4</span></h3>
+  <div class="path">/es/os/funnel</div>
+  <p><b>Propósito:</b> Visualización del embudo de conversión con radial graph.</p>
+  <p><b>Cómo funciona:</b> FunnelRadial + FunnelNodeCard + FunnelSpace. 3 stages configurables.</p>
+  <p><b>Data:</b> Sin claves usa seed. Con claves suma journeys de Attio + touchpoints de Trakyo + campañas de Meta Ads.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>ATTIO_API_KEY</code> ❌</li><li><code>GHL_API_KEY</code> ❌</li><li><code>TRAKYO_API_KEY</code> ❌</li><li><code>META_ADS_ACCESS_TOKEN</code> ❌</li></ul>
+</div>
+
+<div class="module ">
+  <h3>Workflows <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/workflows</div>
+  <p><b>Propósito:</b> Mapa visual de automatizaciones (Zapier/Make/n8n/custom).</p>
+  <p><b>Cómo funciona:</b> WorkflowMap con selector, per-kind legend, edges y stat bar. ToolBrandLogo con paleta de 17 tools.</p>
+  <p><b>Data:</b> Tabla `os_workflows` (ya existe). Rutas hijas: `/workflows/new`, `/workflows/[id]/edit`.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module pending">
+  <h3>Social <span class="badge pending">Pendiente — falta 2</span></h3>
+  <div class="path">/es/os/social</div>
+  <p><b>Propósito:</b> Dashboard social: seguidores, share, DM inbox de Instagram.</p>
+  <p><b>Cómo funciona:</b> SocialStatStrip + AudiencePie + InstagramDmInbox. Follower tracking histórico.</p>
+  <p><b>Data:</b> Sin claves usa fixture. Con Zernio jala accounts+posts reales.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>ZERNIO_API_KEY</code> ❌</li><li><code>BEEHIIV_API_KEY</code> ❌</li></ul>
+</div>
+
+<div class="module ">
+  <h3>Content <span class="badge partial">Parcial — falta 1/2</span></h3>
+  <div class="path">/es/os/content</div>
+  <p><b>Propósito:</b> ⭐ STACK COMPLETO DE CREACIÓN — editor multi-plataforma + AI writer + calendar + pillars + drafts.</p>
+  <p><b>Cómo funciona:</b> EditorialPipeline (kanban Drafts/Scheduled/Published) + PostComposerPro (7 platforms live preview) + AiWriterPanel (SSE Claude) + ContentCalendar (mes/semana drag-drop) + PillarsManager (CRUD) + DraftManager (search).</p>
+  <p><b>Data:</b> Drafts en `smarttalk.os_content_drafts` (creada). Pillars en `cm_content_pillars`. Scheduled posts en `cm_scheduled_posts`. AI writer live con ANTHROPIC_API_KEY ya seteado. Publishing real necesita OAuth de cada plataforma o Zernio.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>ANTHROPIC_API_KEY</code> ✅</li><li><code>ZERNIO_API_KEY</code> ❌</li></ul>
+</div>
+
+<div class="module pending">
+  <h3>Finances <span class="badge pending">Pendiente — falta 4</span></h3>
+  <div class="path">/es/os/finances</div>
+  <p><b>Propósito:</b> ⭐ CONECTORES BANCARIOS + KPIs — Stripe/Wise/FanBasis/Ledger.</p>
+  <p><b>Cómo funciona:</b> IncomeCard + SharePie + ExpenseChart (SVG puro) + StatementUploader (CSV drag-drop parser). KPIs MTD: Ingresos/Gastos/Neto.</p>
+  <p><b>Data:</b> Sin claves: solo funciona el upload CSV manual (ledger local en `smarttalk.finance_transactions`). Con claves: pulls automáticos.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>STRIPE_SECRET_KEY</code> ❌</li><li><code>WISE_API_TOKEN</code> ❌</li><li><code>FANBASIS_LC_KEY</code> ❌</li><li><code>FANBASIS_VANTAGE_KEY</code> ❌</li></ul>
+</div>
+
+<div class="module ">
+  <h3>Goals <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/goals</div>
+  <p><b>Propósito:</b> Objetivos OKR con métricas y progreso.</p>
+  <p><b>Cómo funciona:</b> GoalsGrid con métricas + % progreso.</p>
+  <p><b>Data:</b> Tabla `os_goals` en Supabase.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+
+<div class="page-break"></div>
+<h2>5. Módulos — Agents (4)</h2>
+
+<div class="module ">
+  <h3>Agents <span class="badge live">LIVE — todo configurado</span></h3>
+  <div class="path">/es/os/agents</div>
+  <p><b>Propósito:</b> Roster de agentes IA (auto-responder, lead-qualifier, content-writer, etc).</p>
+  <p><b>Cómo funciona:</b> AgentRoster + AgentDetailPanel + 8 templates (LIVE + IDLE + TEMPLATE).</p>
+  <p><b>Data:</b> Tabla `os_agents`. Templates hardcoded en `os_agent_templates`.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>ANTHROPIC_API_KEY</code> ✅</li></ul>
+</div>
+
+<div class="module ">
+  <h3>Tasks <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/tasks</div>
+  <p><b>Propósito:</b> Kanban de tareas alimentadas por agentes.</p>
+  <p><b>Cómo funciona:</b> TaskBoard 3 columnas (To Do/In Progress/Done) con drag-drop optimista, filtro por agente, polling 6s.</p>
+  <p><b>Data:</b> Tabla `smarttalk.os_tasks` (creada) con RLS + trigger updated_at.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module ">
+  <h3>Skills <span class="badge live">LIVE — todo configurado</span></h3>
+  <div class="path">/es/os/skills</div>
+  <p><b>Propósito:</b> ⭐ CATÁLOGO DE 2953 SKILLS — cards clickeables con SKILL.md renderizado.</p>
+  <p><b>Cómo funciona:</b> Grid virtualizado @tanstack/react-virtual (5 cols responsive), search + filter categoría, Drawer con react-markdown + remark-gfm. Chips destacados Spec/Build/Review.</p>
+  <p><b>Data:</b> Prod: modo snapshot lee `public/skills-index.json` (2953 entries) + `public/skills-md/{name}.md` (2580 files, 30 MB). Local dev: modo local lee `~/.claude/skills/`.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>SKILLS_SOURCE</code> ✅</li></ul>
+</div>
+
+<div class="module ">
+  <h3>Org Chart <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/org</div>
+  <p><b>Propósito:</b> Jerarquía organizacional: operator → conductor → pilares → workers.</p>
+  <p><b>Cómo funciona:</b> HierarchyTree + AgentPill + VentureDots.</p>
+  <p><b>Data:</b> Config estática de la estructura del OS.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+
+<div class="page-break"></div>
+<h2>6. Módulos — Intelligence (2)</h2>
+
+<div class="module pending">
+  <h3>G-Brain <span class="badge pending">Pendiente — falta 2</span></h3>
+  <div class="path">/es/os/brain</div>
+  <p><b>Propósito:</b> Grafo de conocimiento visualizado (nodes/edges).</p>
+  <p><b>Cómo funciona:</b> BrainGraphView + BrainCore + Neural graph con SVG.</p>
+  <p><b>Data:</b> Tablas `os_knowledge_nodes` + `os_knowledge_edges`. Con Obsidian env local, indexa notas del vault.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>OPENAI_API_KEY</code> ❌</li><li><code>OBSIDIAN_VAULT_PATH</code> ❌</li></ul>
+</div>
+
+<div class="module ">
+  <h3>Intelligence <span class="badge live">LIVE — todo configurado</span></h3>
+  <div class="path">/es/os/intelligence</div>
+  <p><b>Propósito:</b> Dashboard AI signals: tokens usados, costos, insights recientes.</p>
+  <p><b>Cómo funciona:</b> 3 columnas: AI Signals | BrainCore+NeuralGraph | Recent insights. Métricas de `os_agent_runs`.</p>
+  <p><b>Data:</b> Ya funciona (ANTHROPIC_API_KEY seteada).</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>ANTHROPIC_API_KEY</code> ✅</li></ul>
+</div>
+
+
+<div class="page-break"></div>
+<h2>7. Módulos — System (6)</h2>
+
+<div class="module ">
+  <h3>Connections <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/integrations</div>
+  <p><b>Propósito:</b> 20 conectores con status honesto (live/configured/not_configured).</p>
+  <p><b>Cómo funciona:</b> ConnectionCard por conector agrupados en 6 categorías. ApiKeys section (masked reveal/rotate stub). probeAll() ejecuta 20 probes paralelos.</p>
+  <p><b>Data:</b> Cada conector es su propio adapter. Ver sección "Connectors inventario" abajo.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module ">
+  <h3>Roadmap <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/roadmap</div>
+  <p><b>Propósito:</b> Roadmap Kanban por quarters (Q3-2026/Q4/Q1-2027).</p>
+  <p><b>Cómo funciona:</b> PhaseCard + QuarterColumn.</p>
+  <p><b>Data:</b> Tabla `phases` (estática por ahora).</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module pending">
+  <h3>Analytics <span class="badge pending">Pendiente — falta 2</span></h3>
+  <div class="path">/es/os/analytics</div>
+  <p><b>Propósito:</b> Dashboard analytics: trending, top posts, cohorts, real-time metrics.</p>
+  <p><b>Cómo funciona:</b> SocialDashboard + MetricTiles + AreaChart + filtros avanzados.</p>
+  <p><b>Data:</b> Sin claves usa fixture. Con claves suma métricas reales.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <ul class="envs"><li><code>BEEHIIV_API_KEY</code> ❌</li><li><code>ZERNIO_API_KEY</code> ❌</li></ul>
+</div>
+
+<div class="module ">
+  <h3>Reference <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/reference</div>
+  <p><b>Propósito:</b> Modelo de referencia: dominios y conceptos del OS.</p>
+  <p><b>Cómo funciona:</b> DomainCard + ItemList — 4 concept cards con ejemplos.</p>
+  <p><b>Data:</b> Contenido estático.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module ">
+  <h3>Observability <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/observability</div>
+  <p><b>Propósito:</b> Streams de actividad: qué hace el sistema en tiempo real.</p>
+  <p><b>Cómo funciona:</b> Activity streams monitoring UI.</p>
+  <p><b>Data:</b> Tabla `os_activity`.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module ">
+  <h3>System <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/system</div>
+  <p><b>Propósito:</b> System health + Feature flags + Danger zone.</p>
+  <p><b>Cómo funciona:</b> System Health cards (Next version, Supabase URL, container status). Feature Flags read-only toggles. Danger Zone (Purge cache, Rebuild index — stubs).</p>
+  <p><b>Data:</b> Health endpoint verifica el server Tailscale.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+
+<div class="page-break"></div>
+<h2>8. Módulos — Variants (2)</h2>
+
+<div class="module ">
+  <h3>Personas <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/personas</div>
+  <p><b>Propósito:</b> Templates de personas (Glamping activo, e-commerce, agency, coach).</p>
+  <p><b>Cómo funciona:</b> PersonasViewer + PersonaTemplate.</p>
+  <p><b>Data:</b> 4 templates hardcoded.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+<div class="module ">
+  <h3>Variants <span class="badge live">LIVE — sin claves</span></h3>
+  <div class="path">/es/os/variants</div>
+  <p><b>Propósito:</b> A/B testing / experiments list.</p>
+  <p><b>Cómo funciona:</b> Cards con nombre variant, hipótesis, sample size, status (draft/running/won/lost).</p>
+  <p><b>Data:</b> Mock por ahora, tabla `os_experiments` no existe aún.</p>
+  <p><b>Env vars requeridas:</b></p>
+  <em class="muted">Sin claves requeridas</em>
+</div>
+
+
+
+<div class="page-break"></div>
+
+<h2>9. Workflow: Crear contenido end-to-end ⭐</h2>
+
+<p>El módulo <b>Content</b> (<code>/es/os/content</code>) tiene el stack completo para crear, editar, programar y publicar contenido multi-plataforma. Flujo típico:</p>
+
+<ol class="flow">
+<li><b>Escribir borrador.</b> Sidebar → OS · Operate → Content → sección DraftManager. Botón "New draft" abre el <b>PostComposerPro</b>.</li><li><b>Elegir plataformas.</b> Toggle chips de 7 plataformas: X/Twitter, LinkedIn, Instagram, TikTok, YouTube, Facebook, Threads. Preview live con char limits por plataforma.</li><li><b>Usar AI Writer (opcional).</b> Side panel derecho: 4 botones — <code>Generate Hook</code>, <code>Generate CTAs</code>, <code>Rewrite in Brand Voice</code>, <code>Expand</code>. Streaming SSE desde Claude Sonnet 4.5. Botón Insert/Replace para meter output.</li><li><b>Asignar pilar.</b> PillarsManager (mismo screen) — 4 pilares editables (nombre + color + target %). Cada draft se etiqueta con un pilar.</li><li><b>Guardar draft.</b> Autosave cada 3 segundos. O botón manual <b>Save Draft</b>. Se persiste en `smarttalk.os_content_drafts`.</li><li><b>Programar publicación.</b> Botón <b>Schedule</b> — abre date-time picker. Se agrega a `cm_scheduled_posts` y aparece en ContentCalendar (view mes/semana con drag-drop).</li><li><b>Publicar.</b> Opción A — <b>Publish Now</b> en el composer. Opción B — automático cuando llega la hora programada (via cron). Para que ejecute el post real necesita <b>Zernio</b> (posting cross-platform) o OAuth por plataforma (Instagram/LinkedIn/etc).</li><li><b>Ver publicados.</b> EditorialPipeline columna <b>Published</b> muestra los posts ya publicados. Con Zernio conectado se enriquece con métricas (likes/shares/comments).</li>
+</ol>
+
+<div class="callout">
+  <b>Para publicar de verdad</b> necesitas <b>ZERNIO_API_KEY</b> (posting cross-platform en 1 sola integración) o los OAuth tokens por plataforma en la tabla <code>cm_social_accounts</code> (Instagram Business, LinkedIn, TikTok Business, etc.). Los OAuth por plataforma ya tienen endpoints en <code>/api/auth/instagram/*</code> y <code>/api/social/oauth/{platform}/*</code>.
+</div>
+
+<h2>10. Workflow: Finanzas (KPIs + upload) ⭐</h2>
+
+<p>El módulo <b>Finances</b> (<code>/es/os/finances</code>) consolida income + expenses. Tres formas de meter data:</p>
+
+<ol class="flow">
+  <li><b>Automático via Stripe.</b> Setear <code>STRIPE_SECRET_KEY</code> → adapter fetches balance + charges + MTD income cada vez que se abre la página. Cache 5min.</li>
+  <li><b>Automático via Wise.</b> Setear <code>WISE_API_TOKEN</code> → adapter jala transfers recientes desde <code>api.wise.com/v1/transfers</code>.</li>
+  <li><b>Automático via FanBasis.</b> Setear <code>FANBASIS_LC_KEY</code> y/o <code>FANBASIS_VANTAGE_KEY</code> → jala MTD customer spend (soporta 2 cuentas simultáneas).</li>
+  <li><b>Manual via CSV.</b> Sección <b>StatementUploader</b> — drag-drop de extracto bancario CSV. Parsea columnas Date/Description/Amount (o Debit/Credit), categoriza automáticamente por keywords (14 reglas: AI, Dev Tools, Infra, Ads, etc), guarda en <code>smarttalk.finance_transactions</code> con dedup por hash.</li>
+</ol>
+
+<p><b>KPIs mostrados:</b></p>
+<ul>
+  <li>Ingresos MTD (Stripe + FanBasis + transacciones positivas del ledger)</li>
+  <li>Gastos MTD (transacciones negativas + categorización)</li>
+  <li>Neto MTD (Ingresos − Gastos)</li>
+  <li>SharePie de ingresos por fuente</li>
+  <li>ExpenseChart barras horizontales por categoría</li>
+</ul>
+
+<h2>11. Workflow: Skills library ⭐</h2>
+
+<p>El módulo <b>Skills</b> (<code>/es/os/skills</code>) muestra las <b>2953 SKILL.md</b> de <code>~/.claude/skills</code> como catálogo navegable en producción.</p>
+
+<ol class="flow">
+  <li><b>Actualizar snapshot local.</b> Cuando agregas/editas skills en <code>~/.claude/skills/</code>, correr:
+    <br /><code>cd web && node tools/skills-snapshot.mjs</code>
+    <br />Genera <code>public/skills-index.json</code> (~1 MB) y <code>public/skills-md/*.md</code> (30 MB · 2580 archivos).</li>
+  <li><b>Deploy.</b> <code>vercel --prod</code> incluye el snapshot en el bundle.</li>
+  <li><b>Uso en la app.</b> Abre <code>/es/os/skills</code> → grid con 2953 cards agrupadas por categoría (General, Cloud, SEO, Marketing, AI/Engineering, Meta, etc), search + filtro dropdown, chips destacados "Spec · Build · Review".</li>
+  <li><b>Ver una skill.</b> Click en cualquier card → se abre un Drawer lateral con el SKILL.md completo renderizado (react-markdown + remark-gfm: code blocks, tables, listas, etc).</li>
+</ol>
+
+<div class="callout success">
+  <b>Ya funciona en prod.</b> Verificado con Playwright: click en card abre drawer con markdown de 11 KB.
+</div>
+
+<div class="page-break"></div>
+
+<h2>12. Conectores (20) — inventario</h2>
+
+<table>
+  <thead><tr><th>ID</th><th>Label</th><th>Kind</th><th>Estado</th><th>Notas</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>meta</code></td>
+      <td>Meta / Facebook</td>
+      <td>webhook</td>
+      <td><span class="badge live">LIVE — todo configurado</span></td>
+      <td>Facebook Messenger channels. Lee `smarttalk.channels` type=facebook_messenger. 4 canales activos (Smart Sends Express, Moda Style Cg, etc).</td>
+    </tr><tr>
+      <td><code>instagram</code></td>
+      <td>Instagram</td>
+      <td>oauth</td>
+      <td><span class="badge live">LIVE — todo configurado</span></td>
+      <td>Instagram Business messages. 4 canales activos.</td>
+    </tr><tr>
+      <td><code>waha</code></td>
+      <td>WhatsApp (WAHA)</td>
+      <td>webhook</td>
+      <td><span class="badge live">LIVE — todo configurado</span></td>
+      <td>WhatsApp Business API vía WAHA. 1 canal activo (Smart Sends).</td>
+    </tr><tr>
+      <td><code>webhooks</code></td>
+      <td>Meta Webhooks</td>
+      <td>webhook</td>
+      <td><span class="badge live">LIVE — todo configurado</span></td>
+      <td>Endpoint receptor de eventos de Meta. Cuenta 9 endpoints activos.</td>
+    </tr><tr>
+      <td><code>cron</code></td>
+      <td>Vercel Cron</td>
+      <td>cron</td>
+      <td><span class="badge live">LIVE — todo configurado</span></td>
+      <td>Sentinel de todas las rutas de cron. Ya LIVE.</td>
+    </tr><tr>
+      <td><code>slack</code></td>
+      <td>Slack</td>
+      <td>oauth</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>OAuth Slack workspace. Endpoint `/api/os/connectors/slack/authorize`.</td>
+    </tr><tr>
+      <td><code>notion</code></td>
+      <td>Notion</td>
+      <td>oauth</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>OAuth workspace de Notion. Endpoint `/api/os/connectors/notion/authorize`.</td>
+    </tr><tr>
+      <td><code>stripe</code></td>
+      <td>Stripe</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 1</span></td>
+      <td>Pagos + balance MTD. Guarda en `os_connectors.config.api_key`.</td>
+    </tr><tr>
+      <td><code>gmail-imap</code></td>
+      <td>Gmail (IMAP)</td>
+      <td>imap</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>Lectura de bandeja de entrada via IMAP.</td>
+    </tr><tr>
+      <td><code>google-calendar</code></td>
+      <td>Google Calendar</td>
+      <td>oauth</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>OAuth Google Calendar para leer eventos.</td>
+    </tr><tr>
+      <td><code>zernio</code></td>
+      <td>Zernio (Social Posts)</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 1</span></td>
+      <td>⭐ CRÍTICO para Content/Social — posts publicados cross-platform. Feed real de publicaciones.</td>
+    </tr><tr>
+      <td><code>beehiiv</code></td>
+      <td>Beehiiv (Newsletter)</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>Subscriber count + posts recientes. Alimenta Analytics.</td>
+    </tr><tr>
+      <td><code>manychat</code></td>
+      <td>ManyChat (Chatbot)</td>
+      <td>webhook</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>Chatbot broadcasts + webhook con HMAC timing-safe en `/api/webhooks/manychat`.</td>
+    </tr><tr>
+      <td><code>attio</code></td>
+      <td>Attio (CRM)</td>
+      <td>oauth</td>
+      <td><span class="badge pending">Pendiente — falta 1</span></td>
+      <td>People/companies/journeys para el Funnel.</td>
+    </tr><tr>
+      <td><code>trakyo</code></td>
+      <td>Trakyo (Touchpoints)</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 1</span></td>
+      <td>Enriquece Funnel con puntos de contacto de contactos.</td>
+    </tr><tr>
+      <td><code>ghl</code></td>
+      <td>GoHighLevel</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>Alt CRM para Funnel journeys.</td>
+    </tr><tr>
+      <td><code>webinarjam</code></td>
+      <td>WebinarJam</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 1</span></td>
+      <td>Registrants + attendance de webinars.</td>
+    </tr><tr>
+      <td><code>meta-ads</code></td>
+      <td>Meta Ads Manager</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>Campañas de Facebook/Instagram Ads con spend/impressions/clicks. NO confundir con meta (Messenger).</td>
+    </tr><tr>
+      <td><code>obsidian</code></td>
+      <td>Obsidian Vault</td>
+      <td>apikey</td>
+      <td><span class="badge pending">Pendiente — falta 2</span></td>
+      <td>3 modos: local (dev, lee ~/vault) / snapshot (prod, lee JSON) / disabled. Alimenta Brain graph.</td>
+    </tr><tr>
+      <td><code>llm</code></td>
+      <td>LLM Router</td>
+      <td>apikey</td>
+      <td><span class="badge partial">Parcial — falta 1/2</span></td>
+      <td>Router multi-provider. Con ANTHROPIC_API_KEY ya LIVE. Añadir OPENAI_API_KEY para tener 2 providers.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>13. Env vars: qué falta cargar</h2>
+
+<p>De las variables que los 20 conectores esperan, el estado en Vercel Production es:</p>
+
+<h4>✅ Ya seteadas (no acción)</h4>
+<ul class="envs">
+  <li><code>ANTHROPIC_API_KEY</code> ✅</li><li><code>CRON_SECRET</code> ✅</li><li><code>EPAYCO_CUSTOMER_ID</code> ✅</li><li><code>EPAYCO_PRIVATE_KEY</code> ✅</li><li><code>EPAYCO_P_KEY</code> ✅</li><li><code>EPAYCO_TEST</code> ✅</li><li><code>FACEBOOK_APP_SECRET</code> ✅</li><li><code>INNGEST_EVENT_KEY</code> ✅</li><li><code>INNGEST_SIGNING_KEY</code> ✅</li><li><code>INSTAGRAM_APP_ID</code> ✅</li><li><code>INSTAGRAM_APP_SECRET</code> ✅</li><li><code>META_APP_ID</code> ✅</li><li><code>META_APP_SECRET</code> ✅</li><li><code>META_FACEBOOK_CONFIG_ID</code> ✅</li><li><code>META_GRAPH_VERSION</code> ✅</li><li><code>META_IG_APP_ID</code> ✅</li><li><code>META_IG_APP_SECRET</code> ✅</li><li><code>META_WEBHOOK_VERIFY_TOKEN</code> ✅</li><li><code>NEXT_PUBLIC_APP_URL</code> ✅</li><li><code>NEXT_PUBLIC_DB_PROVIDER</code> ✅</li><li><code>NEXT_PUBLIC_EPAYCO_PUBLIC_KEY</code> ✅</li><li><code>NEXT_PUBLIC_FACEBOOK_APP_ID</code> ✅</li><li><code>NEXT_PUBLIC_FACEBOOK_CONFIG_ID</code> ✅</li><li><code>NEXT_PUBLIC_INSTAGRAM_LOGIN_URL</code> ✅</li><li><code>NEXT_PUBLIC_META_APP_ID</code> ✅</li>
+</ul>
+
+<h4>❌ Faltan por cargar</h4>
+<p>Estos activan los nuevos conectores (Content/Social/CRM/Ads). Sin ellos, cada adapter devuelve <code>not_configured</code> sin romper nada:</p>
+<ul class="envs">
+  <li><code>ZERNIO_API_KEY</code> ❌</li><li><code>BEEHIIV_API_KEY</code> ❌</li><li><code>BEEHIIV_PUBLICATION_ID</code> ❌</li><li><code>MANYCHAT_API_KEY</code> ❌</li><li><code>MANYCHAT_WEBHOOK_SECRET</code> ❌</li><li><code>ATTIO_API_KEY</code> ❌</li><li><code>TRAKYO_API_KEY</code> ❌</li><li><code>GHL_API_KEY</code> ❌</li><li><code>GHL_LOCATION_ID</code> ❌</li><li><code>WEBINARJAM_API_KEY</code> ❌</li><li><code>META_ADS_ACCESS_TOKEN</code> ❌</li><li><code>META_ADS_ACCOUNT_ID</code> ❌</li><li><code>STRIPE_SECRET_KEY</code> ❌</li><li><code>WISE_API_TOKEN</code> ❌</li><li><code>FANBASIS_LC_KEY</code> ❌</li><li><code>FANBASIS_VANTAGE_KEY</code> ❌</li><li><code>OPENAI_API_KEY</code> ❌</li><li><code>SLACK_BOT_TOKEN</code> ❌</li><li><code>NOTION_CLIENT_SECRET</code> ❌</li><li><code>GMAIL_IMAP_USER</code> ❌</li><li><code>GMAIL_IMAP_PASS</code> ❌</li><li><code>GOOGLE_CLIENT_ID</code> ❌</li><li><code>GOOGLE_CLIENT_SECRET</code> ❌</li>
+</ul>
+
+<h2>14. Checklist de setup por prioridad</h2>
+
+<h4>🔥 P0 — Impacto inmediato (bloquean features cotidianas)</h4>
+<ol>
+  <li><b>ZERNIO_API_KEY</b> → activa Content (posts publicados feed), Social (accounts reales), Analytics (engagement)</li>
+  <li><b>STRIPE_SECRET_KEY</b> → activa Finances (income MTD real, balance, charges recientes)</li>
+  <li><b>OPENAI_API_KEY</b> (opcional, ya hay Anthropic) → añade un segundo provider al LLM router para redundancia</li>
+</ol>
+
+<h4>⚡ P1 — Escalado</h4>
+<ol>
+  <li><b>ATTIO_API_KEY</b> o <b>GHL_API_KEY</b> — activa Funnel con journeys reales</li>
+  <li><b>BEEHIIV_API_KEY</b> + <b>BEEHIIV_PUBLICATION_ID</b> — activa Analytics con métricas de newsletter</li>
+  <li><b>WISE_API_TOKEN</b>, <b>FANBASIS_*</b> — completa Finances con transfers y customer spend</li>
+</ol>
+
+<h4>🧪 P2 — Casos específicos</h4>
+<ol>
+  <li><b>MANYCHAT_*</b> — solo si usas ManyChat para bots</li>
+  <li><b>META_ADS_ACCESS_TOKEN</b> — solo si corres Meta Ads</li>
+  <li><b>SLACK_BOT_TOKEN</b>, <b>NOTION_CLIENT_SECRET</b>, <b>GMAIL_*</b>, <b>GOOGLE_CLIENT_*</b> — según herramientas que uses</li>
+  <li><b>TRAKYO_API_KEY</b>, <b>WEBINARJAM_API_KEY</b> — nichos</li>
+</ol>
+
+<h2>15. Comandos útiles</h2>
+
+<h4>Cargar env var en Vercel prod</h4>
+<pre><code>cd "F:/comunity manager/community-manager-platform/web"
+echo -n "sk-xxxxxx" | vercel env add VAR_NAME production</code></pre>
+
+<h4>Ver todas las env vars</h4>
+<pre><code>vercel env ls production</code></pre>
+
+<h4>Deploy a producción</h4>
+<pre><code>cd "F:/comunity manager/community-manager-platform/web"
+vercel --prod --yes</code></pre>
+
+<h4>Actualizar snapshot de Skills</h4>
+<pre><code>cd "F:/comunity manager/community-manager-platform/web"
+node tools/skills-snapshot.mjs
+git add public/skills-index.json public/skills-md/
+git commit -m "chore(skills): refresh snapshot"
+vercel --prod</code></pre>
+
+<h4>Aplicar migration nueva a Supabase</h4>
+<pre><code>ssh server 'docker exec -i standby-smartmedia-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1' \
+  &lt; web/migrations/tu-migration.sql</code></pre>
+
+<h4>Limpiar rate limit de login (si te bloquea)</h4>
+<pre><code>ssh server "docker exec -i standby-smartmedia-db psql -U supabase_admin -d postgres -c \
+  \"DELETE FROM smarttalk.rate_limit_hits WHERE key LIKE 'login:%TU_EMAIL%';\""</code></pre>
+
+<h4>Ver logs del deploy</h4>
+<pre><code>vercel logs comunityagent --prod</code></pre>
+
+<div class="callout">
+  <b>Fin del documento.</b> Este PDF se regenera con: <code>node web/tests/e2e-manual/generate-pdf.mjs</code>
+</div>
+
+</body>
+</html>

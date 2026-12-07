@@ -56,7 +56,11 @@ export function useContacts(searchQueryOrOptions?: string | UseContactsOptions, 
         .order("last_message_at", { ascending: false, nullsFirst: false })
         .range(from, to);
 
-      if (searchQuery) query = query.or(`name.ilike.%${searchQuery}%,wa_id.ilike.%${searchQuery}%`);
+      if (searchQuery) {
+        // `,()` tienen significado en los filtros de PostgREST → sanear antes de interpolar en .or()
+        const safe = searchQuery.replace(/[,()]/g, " ").trim();
+        if (safe) query = query.or(`name.ilike.%${safe}%,wa_id.ilike.%${safe}%`);
+      }
       if (effectiveTags && effectiveTags.length > 0) query = query.overlaps("tags", effectiveTags);
       if (visibilityStatus) query = query.eq("visibility_status", visibilityStatus);
       if (lifecycleStageId) query = query.eq("lifecycle_stage_id", lifecycleStageId);

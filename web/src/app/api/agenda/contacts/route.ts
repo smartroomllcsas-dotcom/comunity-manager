@@ -22,8 +22,14 @@ export async function GET(request: NextRequest) {
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(15);
   if (q) {
+    // `,()` tienen significado en la sintaxis de filtros de PostgREST: sin
+    // sanear, un q manipulado inyecta condiciones extra en el .or().
+    const safe = q.replace(/[,()]/g, " ").trim();
     const digits = q.replace(/\D/g, "");
-    query = digits.length >= 4 ? query.or(`name.ilike.%${q}%,wa_id.ilike.%${digits}%`) : query.ilike("name", `%${q}%`);
+    query =
+      digits.length >= 4 && safe
+        ? query.or(`name.ilike.%${safe}%,wa_id.ilike.%${digits}%`)
+        : query.ilike("name", `%${safe || q}%`);
   }
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

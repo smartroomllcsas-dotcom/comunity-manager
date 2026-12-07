@@ -42,10 +42,15 @@ export async function GET(request: NextRequest) {
           : null,
     })
   } catch (error) {
-    return NextResponse.json({
-      source: 'error',
-      campaigns: [],
-      reason: error instanceof Error ? error.message : 'Meta no respondió',
-    })
+    // 502 y no 200: un fallo de Meta no debe parecer "cuenta sin campañas"
+    // para caches/monitoreo; el front ya distingue por source/reason.
+    return NextResponse.json(
+      {
+        source: 'error',
+        campaigns: [],
+        reason: error instanceof Error ? error.message : 'Meta no respondió',
+      },
+      { status: 502 }
+    )
   }
 }

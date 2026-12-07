@@ -438,10 +438,13 @@ export async function handleMetaCallback(request: NextRequest, callbackPath: str
     return NextResponse.redirect(`${appUrl}/clients?meta_error=Parametros+invalidos`)
   }
 
+  // TTL 1h: un state de OAuth es de un solo uso e inmediato; sin tope de edad,
+  // uno filtrado sirve indefinidamente para completar el flujo.
   const { data: oauthState } = await supabaseAdmin
     .from('cm_oauth_states')
     .select('*')
     .eq('state', state)
+    .gte('created_at', new Date(Date.now() - 60 * 60 * 1000).toISOString())
     .single()
   if (!oauthState) {
     return NextResponse.redirect(`${appUrl}/clients?meta_error=Estado+invalido`)

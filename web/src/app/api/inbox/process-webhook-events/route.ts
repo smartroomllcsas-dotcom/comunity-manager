@@ -32,7 +32,9 @@ function isAuthorized(request: NextRequest) {
 // hasta 5 min de duración) tomaban las mismas filas y el agente respondía
 // dos veces. `processed_at` en una fila "processing" es la hora del reclamo;
 // si pasa el lease sin terminar (función caída), se vuelve a tomar.
-const CLAIM_LEASE_MS = 4 * 60 * 1000;
+// El lease debe superar maxDuration (300s): con 4 min, una fila aún en proceso
+// podía ser reclamada por la siguiente corrida y procesarse dos veces.
+const CLAIM_LEASE_MS = 6 * 60 * 1000;
 const TIME_BUDGET_MS = 230 * 1000;
 const CONCURRENCY = 4;
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { createHmac, randomUUID, timingSafeEqual } from "crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { filterPausedBrandIds } from "./intake-guard";
 import { scheduleAttachmentResolution } from "@/lib/inbox/media-resolver";
@@ -126,9 +126,12 @@ function verifyMetaSignature(rawBody: string, signatureHeader: string | null, ap
 async function fetchMessengerProfile(pageToken: string, psid: string): Promise<ContactIdentity | null> {
   const metaVersion = process.env.META_GRAPH_VERSION || "v21.0";
   const fields = "first_name,last_name,profile_pic";
-  const url = `https://graph.facebook.com/${metaVersion}/${encodeURIComponent(psid)}?fields=${fields}&access_token=${encodeURIComponent(pageToken)}`;
+  const url = `https://graph.facebook.com/${metaVersion}/${encodeURIComponent(psid)}?fields=${fields}`;
 
-  const response = await fetch(url);
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${pageToken}` },
+    signal: AbortSignal.timeout(15_000),
+  });
   const data = (await response.json()) as MessengerProfileResponse;
 
   if (!response.ok || data.error) {
@@ -151,9 +154,12 @@ export async function fetchInstagramProfile(
 ): Promise<ContactIdentity | null> {
   const metaVersion = process.env.META_GRAPH_VERSION || "v21.0";
   const fields = "name,username,profile_pic";
-  const url = `https://graph.facebook.com/${metaVersion}/${encodeURIComponent(igScopedId)}?fields=${fields}&access_token=${encodeURIComponent(pageToken)}`;
+  const url = `https://graph.facebook.com/${metaVersion}/${encodeURIComponent(igScopedId)}?fields=${fields}`;
 
-  const response = await fetch(url);
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${pageToken}` },
+    signal: AbortSignal.timeout(15_000),
+  });
   const data = (await response.json()) as InstagramProfileResponse;
 
   if (!response.ok || data.error) {
@@ -179,12 +185,15 @@ async function fetchMessengerParticipantIdentity(
   const fields = "participants{id,name}";
   const MAX_PAGES = 5; // hasta 500 conversaciones antes de rendirse
   let url: string | null =
-    `https://graph.facebook.com/${metaVersion}/${encodeURIComponent(pageId)}/conversations?fields=${fields}&limit=100&access_token=${encodeURIComponent(pageToken)}`;
+    `https://graph.facebook.com/${metaVersion}/${encodeURIComponent(pageId)}/conversations?fields=${fields}&limit=100`;
 
   let participant: { id?: string; name?: string } | undefined;
 
   for (let page = 0; page < MAX_PAGES && url && !participant; page++) {
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${pageToken}` },
+      signal: AbortSignal.timeout(15_000),
+    });
     const data = (await response.json()) as MessengerConversationResponse & {
       paging?: { next?: string };
     };
@@ -752,7 +761,12 @@ async function persistMessengerLikeWebhook(channelKind: MetaChannelKind, payload
             if (result.stored) processed += 1;
           }
         } catch (e) {
+          // Antes se tragaba el error y el evento quedaba "processed" sin
+          // guardar el comentario. Relanzar deja la fila en "failed" y el
+          // cron la reintenta (handleIncomingComment es idempotente por
+          // provider_comment_id).
           console.error("[meta-webhook] comentario falló:", e);
+          throw e;
         }
         continue;
       }
@@ -984,25 +998,49 @@ export async function receiveMetaWebhook(
   // Queue persistente: guardamos el evento antes de responder. Si after() falla
   // o el proceso muere, el cron /api/inbox/process-webhook-events lo reintenta.
   const admin = createAdminClient("smarttalk");
+  // Dedup a nivel de evento: Meta reintenta webhooks y cada retry insertaba una
+  // fila nueva; los side effects no dedupeados (leads, comentarios) se repetían.
+  const eventHash = createHash("sha256")
+    .update(channel)
+    .update(JSON.stringify(payload))
+    .digest("hex");
   const { data: eventRow, error: insertError } = await admin
     .from("webhook_events")
-    .insert({
-      channel,
-      payload: payload as unknown as Record<string, unknown>,
-      status: "pending",
-    })
+    .upsert(
+      {
+        channel,
+        payload: payload as unknown as Record<string, unknown>,
+        status: "pending",
+        event_hash: eventHash,
+      },
+      { onConflict: "event_hash", ignoreDuplicates: true }
+    )
     .select("id")
-    .single();
+    .maybeSingle();
 
-  if (insertError || !eventRow) {
-    console.error(`[meta-webhook:${channel}] no pude persistir evento`, insertError?.message);
+  if (insertError) {
+    console.error(`[meta-webhook:${channel}] no pude persistir evento`, insertError.message);
     return NextResponse.json({ error: "queue_write_failed", channel }, { status: 500 });
+  }
+
+  if (!eventRow) {
+    // Hash ya existente: retry de Meta de un evento ya encolado/procesado.
+    return NextResponse.json({ received: true, channel, duplicate: true });
   }
 
   const eventId = eventRow.id as string;
 
   // Desacople: Meta requiere 200 en <20s. Procesamos en background con `after`.
   after(async () => {
+    // Claim atómico: sin esto el cron podía reclamar la misma fila "pending"
+    // mientras este after() la procesaba sin marcarla → doble procesamiento.
+    const { data: claimed } = await admin
+      .from("webhook_events")
+      .update({ status: "processing", processed_at: new Date().toISOString() })
+      .eq("id", eventId)
+      .eq("status", "pending")
+      .select("id");
+    if (!claimed || claimed.length === 0) return;
     await processWebhookEventRow({ id: eventId, channel, payload });
   });
 

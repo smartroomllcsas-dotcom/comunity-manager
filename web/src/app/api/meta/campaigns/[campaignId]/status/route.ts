@@ -94,13 +94,21 @@ export async function POST(
     const efectivo = String(nuevo.effective_status || nuevo.status || status);
 
     const nombre = String(campaign.name || campaignId);
-    await createAdminClient("public")
+    const { error: logError } = await createAdminClient("public")
       .from("cm_activity_log")
       .insert({
         user_id: access.cmUserId,
         action: `${status === "PAUSED" ? "Pausó" : "Reactivó"} la campaña «${nombre}» (act_${cuentaCampana})`,
         status: "success",
       });
+    if (logError) {
+      // El cambio en Meta ya ocurrió: no se revierte, pero un audit log que
+      // falla en silencio no es audit log.
+      console.error(
+        `[campaigns/status] cm_activity_log falló (user ${access.cmUserId}, campaña ${campaignId}, ${status}):`,
+        logError.message
+      );
+    }
 
     return NextResponse.json({
       ok: true,
