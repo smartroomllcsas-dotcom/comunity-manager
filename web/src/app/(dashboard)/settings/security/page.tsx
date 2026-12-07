@@ -57,7 +57,7 @@ export default function SecuritySettingsPage() {
       setLoading(true);
       const { data } = await supabase
         .from("organizations")
-        .select("*")
+        .select("id, webhook_verify_token")
         .eq("id", currentAgent!.organization_id)
         .single();
       if (data) setOrg(data as Organization);

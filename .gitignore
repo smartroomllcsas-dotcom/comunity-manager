@@ -28,3 +28,4 @@ web/tmp-debug/
 web/tests/e2e-manual/*.png
 web/tests/e2e-manual/os-suite-shots/
 web/env-audit-report.json
+backups/

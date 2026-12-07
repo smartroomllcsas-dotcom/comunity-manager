@@ -24,7 +24,7 @@ async function persistSupabaseSession(email: string, password: string) {
     : null
 }
 
-export async function login(email: string, password: string): Promise<{ user: CMUser | null; error: string | null }> {
+export async function login(email: string, password: string, turnstileToken?: string): Promise<{ user: CMUser | null; error: string | null }> {
   const res = await fetch('/api/auth/local', {
     method: 'POST',
     credentials: 'same-origin',
@@ -33,6 +33,7 @@ export async function login(email: string, password: string): Promise<{ user: CM
       action: 'login',
       email,
       password,
+      turnstileToken,
     }),
   })
 
@@ -63,6 +64,7 @@ export interface RegistrationData {
   billingPhone?: string
   billingCountryCode?: string
   selectedPlanCode?: string
+  turnstileToken?: string
 }
 
 export async function register(

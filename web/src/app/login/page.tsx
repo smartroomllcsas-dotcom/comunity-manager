@@ -4,12 +4,31 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { login } from '@/lib/auth'
 import LegalLinks from '@/components/LegalLinks'
+import { TurnstileWidget } from '@/components/TurnstileWidget'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [resent, setResent] = useState(false)
+  const [turnstileToken, setTurnstileToken] = useState('')
+
+  const needsVerification = error.includes('confirmar tu correo')
+
+  const handleResend = async () => {
+    setResent(false)
+    try {
+      await fetch('/api/auth/local', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'resendVerification', email }),
+      })
+    } catch {
+      // Respuesta siempre genérica; el estado "enviado" no revela nada.
+    }
+    setResent(true)
+  }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -18,7 +37,7 @@ export default function LoginPage() {
     setPending(true)
 
     try {
-      const result = await login(email, password)
+      const result = await login(email, password, turnstileToken || undefined)
 
       if (result.error) {
         setError(result.error)
@@ -83,10 +102,25 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
-                {error}
-              </p>
+              <div className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 space-y-1.5">
+                <p>{error}</p>
+                {needsVerification && (
+                  resent ? (
+                    <p className="text-emerald-400">Si tu cuenta existe, enviamos un nuevo enlace a tu correo.</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleResend}
+                      className="text-violet-400 hover:text-violet-300 underline transition-colors"
+                    >
+                      Reenviar correo de verificación
+                    </button>
+                  )
+                )}
+              </div>
             )}
+
+            <TurnstileWidget onToken={setTurnstileToken} />
 
             <button
               type="submit"

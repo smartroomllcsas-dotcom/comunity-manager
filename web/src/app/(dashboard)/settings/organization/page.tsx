@@ -84,7 +84,7 @@ export default function OrganizationSettingsPage() {
       setLoading(true);
       const { data } = await supabase
         .from("organizations")
-        .select("*")
+        .select("id, name, business_hours")
         .eq("id", currentAgent!.organization_id)
         .single();
       if (data) {

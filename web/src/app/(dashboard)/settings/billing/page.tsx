@@ -71,7 +71,7 @@ export default function BillingSettingsPage() {
         await Promise.all([
           supabase
             .from("organizations")
-            .select("*, plan:plans!organizations_plan_id_fkey(*, entitlements:plan_entitlements(*))")
+            .select("id, name, plan_id, onboarding_status, trial_ends_at, created_at, plan:plans!organizations_plan_id_fkey(*, entitlements:plan_entitlements(*))")
             .eq("id", orgId)
             .single(),
           supabase

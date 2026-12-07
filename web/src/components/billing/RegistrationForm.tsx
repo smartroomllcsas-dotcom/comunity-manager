@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Loader2, ShieldCheck } from "lucide-react";
 import { register } from "@/lib/auth";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 import type { PublicPlan } from "@/lib/billing/public-plans";
 import { isGlobalAdminEmail } from "@/lib/platform-admin";
 
@@ -13,6 +14,7 @@ export function RegistrationForm({ plan }: { plan: PublicPlan }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [emailValue, setEmailValue] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,6 +40,7 @@ export function RegistrationForm({ plan }: { plan: PublicPlan }) {
         billingCountryCode: "CO",
         password,
         selectedPlanCode: plan.code,
+        turnstileToken: turnstileToken || undefined,
       });
       if (result.error) {
         setError(result.error);
@@ -91,12 +94,12 @@ export function RegistrationForm({ plan }: { plan: PublicPlan }) {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-white/70">Contraseña</label>
-              <input id="password" name="password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white outline-none focus:border-[#55c6b6]" />
+              <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-white/70">Contraseña (mín. 10 caracteres)</label>
+              <input id="password" name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password" className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white outline-none focus:border-[#55c6b6]" />
             </div>
             <div>
               <label htmlFor="passwordConfirmation" className="mb-1.5 block text-xs font-semibold text-white/70">Confirmar</label>
-              <input id="passwordConfirmation" name="passwordConfirmation" type="password" required minLength={8} maxLength={128} autoComplete="new-password" className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white outline-none focus:border-[#55c6b6]" />
+              <input id="passwordConfirmation" name="passwordConfirmation" type="password" required minLength={10} maxLength={128} autoComplete="new-password" className="w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-sm text-white outline-none focus:border-[#55c6b6]" />
             </div>
           </div>
           <label className="flex items-start gap-3 text-xs leading-5 text-white/55">
@@ -104,6 +107,7 @@ export function RegistrationForm({ plan }: { plan: PublicPlan }) {
             <span>Acepto los <Link href="/terms" className="text-[#9be2d8] underline">términos</Link> y la <Link href="/privacy-policy" className="text-[#9be2d8] underline">política de privacidad</Link>.</span>
           </label>
           {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+          <TurnstileWidget onToken={setTurnstileToken} />
           <button type="submit" disabled={pending} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#f7c65f] px-5 py-3 font-bold text-[#3b2b08] hover:bg-[#ffda85] disabled:opacity-60">
             {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             {pending ? "Creando agencia..." : isGlobalAdminEmail(emailValue) ? "Crear acceso administrativo" : "Continuar al pago"}

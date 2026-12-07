@@ -51,7 +51,7 @@ export default function ApiSettingsPage() {
       const orgId = currentAgent!.organization_id;
 
       const [orgRes, aiRes] = await Promise.all([
-        supabase.from("organizations").select("*").eq("id", orgId).single(),
+        supabase.from("organizations").select("id, webhook_verify_token").eq("id", orgId).single(),
         supabase.from("ai_configs").select("provider, is_active").eq("organization_id", orgId),
       ]);
 

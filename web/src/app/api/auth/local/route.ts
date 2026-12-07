@@ -5,7 +5,14 @@ import type { CMUser } from '@/types/database'
 import { mysqlQuery, quoteId } from '@/lib/mysql'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { hashPassword, verifyPassword } from '@/lib/auth/password'
+import { validatePassword } from '@/lib/auth/password-policy'
+import {
+  createVerificationToken,
+  sendVerificationEmail,
+  UNVERIFIED_LOGIN_GRACE_MS,
+} from '@/lib/auth/email-verification'
 import { clientIp, rateLimitWithWhitelist } from '@/lib/rate-limit'
+import { verifyTurnstileToken } from '@/lib/auth/turnstile'
 import { isGlobalAdminEmail } from '@/lib/platform-admin'
 
 const SESSION_KEY = 'cm_user_id'
@@ -173,7 +180,11 @@ function nowSql() {
 
 function sanitizeUser(user: CMUser | null) {
   if (!user) return null
-  const { password_hash: _passwordHash, ...safeUser } = user
+  const {
+    password_hash: _passwordHash,
+    verification_token_hash: _verificationTokenHash,
+    ...safeUser
+  } = user as CMUser & { verification_token_hash?: string | null }
   return safeUser
 }
 
@@ -424,6 +435,11 @@ async function handleMysqlAuth(request: NextRequest, body: any) {
       return NextResponse.json({ user: null, error: 'Email already registered' }, { status: 409 })
     }
 
+    const mysqlPasswordPolicy = validatePassword(password, email)
+    if (!mysqlPasswordPolicy.ok) {
+      return NextResponse.json({ user: null, error: mysqlPasswordPolicy.error }, { status: 400 })
+    }
+
     const userId = randomUUID()
     const timestamp = nowSql()
     const passwordHash = await hashPassword(password)
@@ -477,6 +493,14 @@ export async function POST(request: NextRequest) {
   try {
     const body = await readPayload(request)
 
+    // A-6: Turnstile gated por env — sin TURNSTILE_SECRET_KEY no exige nada.
+    if (body?.action === 'login' || body?.action === 'register') {
+      const captcha = await verifyTurnstileToken(body?.turnstileToken, clientIp(request.headers))
+      if (!captcha.ok) {
+        return NextResponse.json({ user: null, error: captcha.error }, { status: 403 })
+      }
+    }
+
     if (isMysqlMode()) {
       return await handleMysqlAuth(request, body)
     }
@@ -506,6 +530,21 @@ export async function POST(request: NextRequest) {
 
       if (!user || !verdict.ok) {
         return NextResponse.json({ user: null, error: 'Invalid email or password' }, { status: 401 })
+      }
+
+      // A-4: cuentas nuevas sin verificar tienen 48h de gracia (cubre el
+      // onboarding); después el login exige confirmar el correo.
+      const verified = (user as CMUser & { email_verified_at?: string | null }).email_verified_at
+      const createdAtMs = user.created_at ? new Date(user.created_at).getTime() : 0
+      if (!verified && createdAtMs && Date.now() - createdAtMs > UNVERIFIED_LOGIN_GRACE_MS) {
+        return NextResponse.json(
+          {
+            user: null,
+            error: 'Debes confirmar tu correo para iniciar sesión. Revisa tu bandeja o solicita un nuevo enlace.',
+            needsVerification: true,
+          },
+          { status: 403 }
+        )
       }
 
       if (verdict.legacy) {
@@ -561,6 +600,11 @@ export async function POST(request: NextRequest) {
           { user: null, error: 'Datos de registro incompletos o inválidos' },
           { status: 400 }
         )
+      }
+
+      const passwordPolicy = validatePassword(password, email)
+      if (!passwordPolicy.ok) {
+        return NextResponse.json({ user: null, error: passwordPolicy.error }, { status: 400 })
       }
 
       const smarttalkAdmin = createAdminClient('smarttalk')
@@ -647,6 +691,7 @@ export async function POST(request: NextRequest) {
       }
 
       const passwordHash = await hashPassword(password)
+      const verification = createVerificationToken()
       const { data, error } = await supabaseRest<CMUser[]>(
         'cm_users',
         {
@@ -657,6 +702,8 @@ export async function POST(request: NextRequest) {
             name,
             role: 'user',
             plan: 'free',
+            verification_token_hash: verification.tokenHash,
+            verification_sent_at: nowSql(),
           },
         }
       )
@@ -669,6 +716,14 @@ export async function POST(request: NextRequest) {
 
       if (!user) {
         return NextResponse.json({ user: null, error: 'Unable to create user' }, { status: 500 })
+      }
+
+      // A-4: email de verificación. Si falla el envío no bloqueamos el registro
+      // (fail-open); el usuario puede pedir reenvío desde el login.
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin
+      const sent = await sendVerificationEmail({ email, name, token: verification.token, appUrl })
+      if (!sent.ok) {
+        console.error('[auth/local] fallo envío email verificación:', sent.error, email)
       }
 
       const response = wantsHtmlRedirect
@@ -716,6 +771,33 @@ export async function POST(request: NextRequest) {
         user: sanitizeUser(Array.isArray(data) ? data[0] ?? null : null),
         error: null,
       })
+    }
+
+    if (action === 'resendVerification') {
+      const email = String(body?.email || '').toLowerCase().trim()
+      if (!email || !email.includes('@')) {
+        return NextResponse.json({ ok: false, error: 'Email inválido' }, { status: 400 })
+      }
+      const gate = await checkLoginRateLimit(request, email)
+      if (!gate.ok) return tooManyAttempts(gate.retryAfterSeconds)
+
+      const { data } = await supabaseRest<(CMUser & { email_verified_at?: string | null })[]>(
+        `cm_users?select=id,name,email,email_verified_at&email=eq.${encodeURIComponent(email)}`
+      )
+      const user = Array.isArray(data) ? data[0] : null
+      // Respuesta genérica siempre: no revelamos si el correo existe o ya está verificado.
+      if (user && !user.email_verified_at) {
+        const verification = createVerificationToken()
+        await supabaseRest(`cm_users?id=eq.${encodeURIComponent(user.id)}`, {
+          method: 'PATCH',
+          body: { verification_token_hash: verification.tokenHash, verification_sent_at: nowSql() },
+          prefer: 'return=minimal',
+        })
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin
+        const sent = await sendVerificationEmail({ email, name: user.name || '', token: verification.token, appUrl })
+        if (!sent.ok) console.error('[auth/local] fallo reenvío verificación:', sent.error, email)
+      }
+      return NextResponse.json({ ok: true, error: null })
     }
 
     return NextResponse.json({ user: null, error: 'Unsupported action' }, { status: 400 })
